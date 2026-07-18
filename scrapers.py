@@ -240,6 +240,66 @@ def fetch_proxies_from_source():
     # Default fallback scraper
     return fetch_proxies_from_hidemn()
 
+def fetch_proxies_from_geonix():
+    """Fetch fresh Iranian proxies hourly from free.geonix.com"""
+    try:
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+        }
+        r = requests.get('https://free.geonix.com/en/iran_islamic_republic_of/', 
+                        headers=headers, timeout=15)
+        if r.status_code == 200:
+            soup = BeautifulSoup(r.content, 'html.parser')
+            proxies = []
+            tables = soup.find_all('table')
+            for table in tables:
+                rows = table.find_all('tr')
+                for row in rows:
+                    cells = row.find_all(['td', 'th'])
+                    if not cells:
+                        continue
+                    row_text = row.get_text(strip=True, separator=' ')
+                    ip_match = re.search(r'(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})', row_text)
+                    if not ip_match:
+                        continue
+                    ip = ip_match.group(1)
+                    
+                    # Extract port
+                    port = None
+                    port_match = re.search(r'(?::|\s)(\d{2,5})(?:\s|$)', row_text)
+                    if port_match:
+                        port = port_match.group(1)
+                    else:
+                        for cell in cells:
+                            ctext = cell.get_text(strip=True)
+                            if ctext.isdigit() and 20 <= int(ctext) <= 65535:
+                                port = ctext
+                                break
+                    
+                    if not port:
+                        continue
+                    
+                    # Determine type
+                    upper_text = row_text.upper()
+                    if 'SOCKS5' in upper_text or 'SOCKS 5' in upper_text:
+                        proto = 'socks5'
+                    elif 'SOCKS4' in upper_text or 'SOCKS 4' in upper_text:
+                        proto = 'socks4'
+                    elif 'HTTPS' in upper_text:
+                        proto = 'https'
+                    else:
+                        proto = 'http'
+                    
+                    proxies.append(f"{proto}://{ip}:{port}")
+            
+            if proxies:
+                logger.info(f"Fetched {len(proxies)} proxies from geonix.com")
+                return proxies
+    except Exception as e:
+        logger.error(f"Failed to fetch proxies from geonix.com: {e}")
+    return []
+
 def fetch_proxies_from_hidemn():
     """Fetch fresh SOCKS5 proxies from hide.mn"""
     try:
@@ -279,19 +339,50 @@ def fetch_proxies_from_hidemn():
                 return proxies
     except Exception as e:
         logger.error(f"Failed to fetch proxies: {e}")
-    
-    return None
+    return []
 
 def update_proxy_list():
-    """Update proxy list from configured source URL or hide.mn (called hourly)"""
+    """Update proxy list from all sources hourly (free.geonix.com, hide.mn, and custom PROXY_SOURCE_URL)"""
     global IME_PROXIES
-    proxies = fetch_proxies_from_source()
-    if proxies:
-        save_proxies(proxies)
-        IME_PROXIES = proxies
+    combined = []
+
+    # 1. Custom proxy source URL if configured
+    custom_proxies = fetch_proxies_from_source()
+    if custom_proxies:
+        combined.extend(custom_proxies)
+
+    # 2. free.geonix.com proxy source
+    geonix_proxies = fetch_proxies_from_geonix()
+    if geonix_proxies:
+        combined.extend(geonix_proxies)
+
+    # 3. hide.mn proxy source
+    hidemn_proxies = fetch_proxies_from_hidemn()
+    if hidemn_proxies:
+        combined.extend(hidemn_proxies)
+
+    # Deduplicate proxies while preserving order
+    unique_proxies = list(dict.fromkeys(combined))
+
+    if unique_proxies:
+        save_proxies(unique_proxies)
+        IME_PROXIES = unique_proxies
         ime_cache['proxy_update_date'] = datetime.now(TEHRAN_TZ)
-        logger.info(f"Hourly proxy update: Loaded {len(proxies)} fresh working proxies")
-        return proxies
+        logger.info(f"Hourly proxy update: Loaded {len(unique_proxies)} unique working proxies across all sources")
+        return unique_proxies
+
+    logger.warning("Hourly proxy update returned no new proxies from active sources; keeping existing proxy list")
+    return None
+
+def check_and_update_proxies_hourly():
+    """Ensure proxies are checked and refreshed from the source URL hourly (every 3600s)"""
+    now = datetime.now(TEHRAN_TZ)
+    last_update = ime_cache.get('proxy_update_date')
+
+    # If never updated or > 3600s (1 hour) since last update, fetch fresh list
+    if not last_update or (now - last_update).total_seconds() >= 3600:
+        logger.info("Hourly trigger: Checking proxy source for fresh working proxies...")
+        return update_proxy_list()
     return None
 
 def check_and_update_proxies_hourly():
