@@ -14,6 +14,11 @@ import config
 import re
 import random
 import json
+import urllib3
+import os
+
+# Disable SSL verification warnings when using SOCKS5 proxies
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 logger = logging.getLogger(__name__)
 
@@ -111,27 +116,129 @@ def get_jalali_date_from_str(date_str):
     
     return date_str
 
-# SOCKS5 proxies for IME (auto-updated from hide.mn)
+# SOCKS5 proxies for IME (auto-updated from hide.mn or configured via env)
 IME_PROXIES_FILE = 'ime_proxies.json'
 IME_PROXIES = []
 
 def load_proxies():
-    """Load proxies from file"""
-    try:
-        import json
-        with open(IME_PROXIES_FILE, 'r') as f:
-            return json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return []
+    """Load proxies from environment variables, file, or default list"""
+    proxies = []
+
+    # 1. Environment variables (IME_PROXIES, IME_PROXY, SOCKS_PROXY, PROXY_URL)
+    env_proxy = (
+        os.environ.get('IME_PROXIES') or
+        os.environ.get('IME_PROXY') or
+        os.environ.get('SOCKS_PROXY') or
+        os.environ.get('PROXY_URL')
+    )
+    if env_proxy:
+        try:
+            env_proxy = env_proxy.strip()
+            if env_proxy.startswith('['):
+                proxies = json.loads(env_proxy)
+            else:
+                proxies = [p.strip() for p in re.split(r'[\s,;]+', env_proxy) if p.strip()]
+        except Exception as e:
+            logger.error(f"Failed to parse proxies from environment variable: {e}")
+
+    # 2. File storage
+    if not proxies:
+        try:
+            with open(IME_PROXIES_FILE, 'r') as f:
+                proxies = json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError):
+            pass
+
+    # 3. Default fallback proxies
+    if not proxies:
+        proxies = [
+            'socks5://206.123.156.232:7617',
+            'socks5://206.123.156.223:4407',
+            'socks5://206.123.156.229:4961',
+            'socks5://206.123.156.227:4463',
+            'socks5://206.123.156.224:5028',
+        ]
+
+    # Normalize format (ensure protocol scheme present)
+    normalized = []
+    for p in proxies:
+        p_str = str(p).strip()
+        if not p_str:
+            continue
+        if not re.match(r'^(socks5|socks5h|http|https)://', p_str, re.IGNORECASE):
+            p_str = f'socks5://{p_str}'
+        normalized.append(p_str)
+
+    return normalized
 
 def save_proxies(proxies):
     """Save proxies to file"""
     try:
-        import json
         with open(IME_PROXIES_FILE, 'w') as f:
             json.dump(proxies, f)
     except Exception as e:
         logger.error(f"Failed to save proxies: {e}")
+
+def fetch_proxies_from_source():
+    """Fetch fresh working proxies hourly from PROXY_SOURCE_URL or hide.mn"""
+    source_url = os.environ.get('PROXY_SOURCE_URL') or os.environ.get('IME_PROXY_SOURCE') or getattr(config, 'PROXY_SOURCE_URL', '')
+
+    if source_url:
+        logger.info(f"Fetching fresh proxy list from configured source URL: {source_url}")
+        try:
+            headers = {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            }
+            r = requests.get(source_url, headers=headers, timeout=15)
+            if r.status_code == 200:
+                extracted = []
+                # Attempt JSON decoding
+                try:
+                    data = r.json()
+                    if isinstance(data, list):
+                        raw_list = data
+                    elif isinstance(data, dict):
+                        raw_list = data.get('proxies') or data.get('data') or data.get('list') or list(data.values())
+                    else:
+                        raw_list = []
+
+                    for item in raw_list:
+                        if isinstance(item, str):
+                            extracted.append(item)
+                        elif isinstance(item, dict):
+                            ip = item.get('ip') or item.get('host') or item.get('address')
+                            port = item.get('port')
+                            proto = item.get('type') or item.get('protocol') or 'socks5'
+                            if ip and port:
+                                extracted.append(f"{proto}://{ip}:{port}")
+                except Exception:
+                    # Fallback to plain text line decoding
+                    lines = r.text.splitlines()
+                    for line in lines:
+                        line = line.strip()
+                        if line and not line.startswith('#'):
+                            extracted.append(line)
+
+                # Normalize proxies (ensure scheme present)
+                normalized = []
+                for p in extracted:
+                    p_str = str(p).strip()
+                    if not p_str:
+                        continue
+                    if not re.match(r'^(socks5|socks5h|http|https)://', p_str, re.IGNORECASE):
+                        p_str = f'socks5://{p_str}'
+                    normalized.append(p_str)
+
+                if normalized:
+                    logger.info(f"Successfully fetched {len(normalized)} fresh proxies from source URL")
+                    return normalized
+                else:
+                    logger.warning("Proxy source URL returned empty list or unrecognizable format")
+        except Exception as e:
+            logger.error(f"Failed to fetch proxies from source URL ({source_url}): {e}")
+
+    # Default fallback scraper
+    return fetch_proxies_from_hidemn()
 
 def fetch_proxies_from_hidemn():
     """Fetch fresh SOCKS5 proxies from hide.mn"""
@@ -176,24 +283,30 @@ def fetch_proxies_from_hidemn():
     return None
 
 def update_proxy_list():
-    """Update proxy list from hide.mn (called daily)"""
-    proxies = fetch_proxies_from_hidemn()
+    """Update proxy list from configured source URL or hide.mn (called hourly)"""
+    global IME_PROXIES
+    proxies = fetch_proxies_from_source()
     if proxies:
         save_proxies(proxies)
+        IME_PROXIES = proxies
+        ime_cache['proxy_update_date'] = datetime.now(TEHRAN_TZ)
+        logger.info(f"Hourly proxy update: Loaded {len(proxies)} fresh working proxies")
         return proxies
+    return None
+
+def check_and_update_proxies_hourly():
+    """Ensure proxies are checked and refreshed from the source URL hourly (every 3600s)"""
+    now = datetime.now(TEHRAN_TZ)
+    last_update = ime_cache.get('proxy_update_date')
+
+    # If never updated or > 3600s (1 hour) since last update, fetch fresh list
+    if not last_update or (now - last_update).total_seconds() >= 3600:
+        logger.info("Hourly trigger: Checking proxy source for fresh working proxies...")
+        return update_proxy_list()
     return None
 
 # Load proxies on startup
 IME_PROXIES = load_proxies()
-if not IME_PROXIES:
-    # Default proxies if none saved
-    IME_PROXIES = [
-        'socks5://206.123.156.232:7617',
-        'socks5://206.123.156.223:4407',
-        'socks5://206.123.156.229:4961',
-        'socks5://206.123.156.227:4463',
-        'socks5://206.123.156.224:5028',
-    ]
 
 
 def fetch_with_proxy(url, timeout=12):
@@ -203,11 +316,11 @@ def fetch_with_proxy(url, timeout=12):
         "Accept": "application/json, text/plain, */*"
     }
     
-    # Shuffle proxies to distribute load
-    proxies = list(IME_PROXIES)
-    random.shuffle(proxies)
+    # Reload proxies dynamically
+    active_proxies = load_proxies()
+    random.shuffle(active_proxies)
     
-    for proxy_url in proxies[:4]:  # Try max 4 proxies
+    for proxy_url in active_proxies[:4]:  # Try max 4 proxies
         try:
             proxy_dict = {'http': proxy_url, 'https': proxy_url}
             r = requests.get(url, proxies=proxy_dict, headers=headers, 
@@ -562,31 +675,25 @@ UNIT_FIELD = 'واحد'
 
 
 def fetch_ime_via_proxy():
-    """Try to fetch IME data via SOCKS5 proxies and export as JSON"""
+    """Try to fetch IME data via SOCKS5/HTTP proxies and export as JSON"""
     import time
     
     global IME_PROXIES
     
-    # Check if we need to update proxy list (once per day)
-    now = datetime.now(TEHRAN_TZ)
-    if (not ime_cache.get('proxy_update_date') or 
-        (now - ime_cache['proxy_update_date']).total_seconds() > 86400):  # 24 hours
-        logger.info("Updating proxy list from hide.mn...")
-        new_proxies = update_proxy_list()
-        if new_proxies:
-            IME_PROXIES = new_proxies
-        ime_cache['proxy_update_date'] = now
+    # Check and update proxy list hourly from proxy source
+    check_and_update_proxies_hourly()
+    
+    # Reload active proxies dynamically
+    current_proxies = load_proxies()
+    if current_proxies:
+        IME_PROXIES = current_proxies
     
     proxy_list = list(IME_PROXIES)
     random.shuffle(proxy_list)
     
-    # Use today's date in Persian format (Shamsi)
-    # For now, we'll let the form use its default date
-    # The server will show latest data
-    
     for proxy_url in proxy_list[:6]:
         try:
-            proxies = {'http': proxy_url, 'https': proxy_url}
+            proxy_dict = {'http': proxy_url, 'https': proxy_url}
             headers_proxy = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36",
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
@@ -594,7 +701,7 @@ def fetch_ime_via_proxy():
             
             # Step 1: Get the page
             r = requests.get('https://www.ime.co.ir/arze.html', 
-                           proxies=proxies, headers=headers_proxy, timeout=12, verify=False)
+                           proxies=proxy_dict, headers=headers_proxy, timeout=12, verify=False)
             
             if r.status_code != 200 or len(r.content) < 5000:
                 continue
@@ -634,14 +741,15 @@ def fetch_ime_via_proxy():
             }
             
             r2 = requests.post('https://www.ime.co.ir/arze.html',
-                             data=form_data, proxies=proxies, headers=headers_proxy,
+                             data=form_data, proxies=proxy_dict, headers=headers_proxy,
                              timeout=15, verify=False)
             
             if r2.status_code == 200 and len(r2.content) > 10000:
                 # Parse the HTML table and extract data
                 return parse_ime_html_to_json(r2.text)
                 
-        except:
+        except Exception as e:
+            logger.debug(f"Proxy attempt with {proxy_url} failed: {e}")
             continue
     
     return None

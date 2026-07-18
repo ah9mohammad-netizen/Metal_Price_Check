@@ -18,6 +18,12 @@ if not BOT_TOKEN:
 # BrsApi for Iran Mercantile Exchange (IME) prices
 IME_API_KEY = os.environ.get('IME_API_KEY', '')
 
+# Proxy source URL (checked hourly for updated working proxy list)
+PROXY_SOURCE_URL = os.environ.get('PROXY_SOURCE_URL', os.environ.get('IME_PROXY_SOURCE', ''))
+
+# Optional custom proxy configuration for IME (comma-separated or JSON list of proxy URLs)
+IME_PROXIES_ENV = os.environ.get('IME_PROXIES', os.environ.get('IME_PROXY', os.environ.get('SOCKS_PROXY', '')))
+
 # Cache settings (5 minutes = 300 seconds)
 CACHE_DURATION = int(os.environ.get('CACHE_DURATION', '300'))
 
@@ -65,6 +71,8 @@ print("🔧 CONFIGURATION LOADED")
 print("=" * 50)
 print(f"BOT_TOKEN: {'✅ Set' if BOT_TOKEN else '❌ Missing'}")
 print(f"IME_API_KEY: {'✅ Set' if IME_API_KEY else '⚠️  Not set'}")
+print(f"Proxy Source URL: {'✅ Set' if PROXY_SOURCE_URL else 'ℹ️ Default hide.mn scraper (hourly check)'}")
+print(f"IME Proxies Env: {'✅ Custom static proxies set' if IME_PROXIES_ENV else 'ℹ️ Auto-fetched hourly'}")
 print(f"IME Products: {len(IME_PRODUCTS)} symbols configured")
 print(f"Cache duration: {CACHE_DURATION}s")
 print("=" * 50)
