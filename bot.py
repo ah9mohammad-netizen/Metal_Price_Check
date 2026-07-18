@@ -258,10 +258,15 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         status += f"  • آخرین بروزرسانی: {scrapers.ime_cache['last_update'].strftime('%H:%M')}\n"
     
     # Proxy status
-    status += f"\n🌐 **پروکسی:**\n"
+    status += f"\n🌐 **پروکسی (IME):**\n"
     status += f"  • {len(scrapers.IME_PROXIES)} پروکسی فعال\n"
+    source_url = getattr(config, 'PROXY_SOURCE_URL', '')
+    if source_url:
+        status += f"  • منبع پروکسی: `سفارشی` (بروزرسانی ساعتی)\n"
+    else:
+        status += f"  • منبع پروکسی: `پیش‌فرض` (بروزرسانی ساعتی)\n"
     if scrapers.ime_cache.get('proxy_update_date'):
-        status += f"  • بروزرسانی: {scrapers.ime_cache['proxy_update_date'].strftime('%Y/%m/%d')}\n"
+        status += f"  • آخرین بروزرسانی: {scrapers.ime_cache['proxy_update_date'].strftime('%Y/%m/%d - %H:%M')}\n"
     
     await update.message.reply_text(status, parse_mode=ParseMode.MARKDOWN)
 

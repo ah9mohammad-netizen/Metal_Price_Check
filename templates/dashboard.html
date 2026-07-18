@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Metal & Commodity Price Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+            padding: 30px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            font-size: 1.1rem;
+            color: #a0a0a0;
+            margin-bottom: 15px;
+        }
+
+        .timestamp {
+            display: inline-block;
+            padding: 8px 20px;
+            background: rgba(102, 126, 234, 0.2);
+            border-radius: 20px;
+            font-size: 0.9rem;
+            color: #667eea;
+            border: 1px solid rgba(102, 126, 234, 0.3);
+        }
+
+        .refresh-indicator {
+            display: inline-block;
+            margin-left: 10px;
+            width: 8px;
+            height: 8px;
+            background: #4ade80;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .section {
+            margin-bottom: 40px;
+        }
+
+        .section-title {
+            font-size: 1.8rem;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 24px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+            border-color: rgba(102, 126, 234, 0.5);
+        }
+
+        .card:hover::before {
+            opacity: 1;
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .card-icon {
+            font-size: 2rem;
+        }
+
+        .card-title {
+            flex: 1;
+        }
+
+        .card-name-en {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        .card-name-fa {
+            font-size: 0.9rem;
+            color: #a0a0a0;
+            margin-top: 2px;
+        }
+
+        .card-price {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #4ade80;
+            margin-bottom: 8px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .card-unit {
+            font-size: 0.9rem;
+            color: #a0a0a0;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .currency-card {
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.2) 0%, rgba(118, 75, 162, 0.2) 100%);
+            border: 2px solid rgba(102, 126, 234, 0.4);
+        }
+
+        .currency-card .card-price {
+            font-size: 2.5rem;
+            color: #667eea;
+        }
+
+        .ime-section {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 20px;
+            padding: 30px;
+            margin-top: 40px;
+        }
+
+        .ime-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .ime-meta {
+            display: flex;
+            gap: 20px;
+            font-size: 0.9rem;
+            color: #a0a0a0;
+        }
+
+        .ime-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+        }
+
+        .ime-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            padding: 20px;
+            border-left: 4px solid #667eea;
+        }
+
+        .ime-card.iron {
+            border-left-color: #f59e0b;
+        }
+
+        .ime-card.steel {
+            border-left-color: #3b82f6;
+        }
+
+        .ime-product-name {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .ime-supplier {
+            font-size: 0.85rem;
+            color: #a0a0a0;
+            margin-bottom: 12px;
+        }
+
+        .ime-price {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #4ade80;
+            margin-bottom: 4px;
+        }
+
+        .ime-unit {
+            font-size: 0.8rem;
+            color: #a0a0a0;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 60px 20px;
+            font-size: 1.2rem;
+            color: #a0a0a0;
+        }
+
+        .spinner {
+            border: 3px solid rgba(255, 255, 255, 0.1);
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: #fca5a5;
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 60px;
+            padding: 20px;
+            color: #a0a0a0;
+            font-size: 0.9rem;
+        }
+
+        footer a {
+            color: #667eea;
+            text-decoration: none;
+        }
+
+        footer a:hover {
+            text-decoration: underline;
+        }
+
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 1.8rem;
+            }
+
+            .grid {
+                grid-template-columns: 1fr;
+            }
+
+            .card-price {
+                font-size: 1.5rem;
+            }
+
+            .currency-card .card-price {
+                font-size: 2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>💰 Metal & Commodity Price Dashboard</h1>
+            <p class="subtitle">Live prices for precious metals, industrial metals, and Iran Mercantile Exchange</p>
+            <div class="timestamp">
+                <span id="timestamp">Loading...</span>
+                <span class="refresh-indicator"></span>
+            </div>
+        </header>
+
+        <div id="content">
+            <div class="loading">
+                <div class="spinner"></div>
+                <p>Fetching latest prices...</p>
+            </div>
+        </div>
+
+        <footer>
+            <p>Data sources: livedata.ir, gold-api.com, TradingEconomics, Iran Mercantile Exchange</p>
+            <p style="margin-top: 10px;">Auto-refreshes every 5 minutes | Last update: <span id="last-update">-</span></p>
+        </footer>
+    </div>
+
+    <script>
+        const REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes
+
+        async function fetchPrices() {
+            try {
+                const response = await fetch('/api/prices');
+                if (!response.ok) throw new Error('Failed to fetch prices');
+                const data = await response.json();
+                renderDashboard(data);
+                document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+            } catch (error) {
+                console.error('Error fetching prices:', error);
+                document.getElementById('content').innerHTML = `
+                    <div class="error">
+                        <p>⚠️ Failed to load prices</p>
+                        <p style="margin-top: 10px; font-size: 0.9rem;">${error.message}</p>
+                        <p style="margin-top: 10px; font-size: 0.9rem;">Retrying in 30 seconds...</p>
+                    </div>
+                `;
+                setTimeout(fetchPrices, 30000);
+            }
+        }
+
+        function renderDashboard(data) {
+            const html = `
+                <!-- Currency Section -->
+                <div class="section">
+                    <h2 class="section-title">💱 Currency Exchange</h2>
+                    <div class="grid">
+                        <div class="card currency-card">
+                            <div class="card-header">
+                                <span class="card-icon">💵</span>
+                                <div class="card-title">
+                                    <div class="card-name-en">USD to Toman</div>
+                                    <div class="card-name-fa">دلار آمریکا</div>
+                                </div>
+                            </div>
+                            <div class="card-price">${data.currency.usd_toman_fmt}</div>
+                            <div class="card-unit">Toman</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Precious Metals Section -->
+                <div class="section">
+                    <h2 class="section-title">✨ Precious Metals</h2>
+                    <div class="grid">
+                        ${data.precious.map(item => renderCard(item)).join('')}
+                    </div>
+                </div>
+
+                <!-- Industrial Metals Section -->
+                <div class="section">
+                    <h2 class="section-title">🏭 Industrial Metals</h2>
+                    <div class="grid">
+                        ${data.industrial.map(item => renderCard(item)).join('')}
+                    </div>
+                </div>
+
+                <!-- IME Section -->
+                ${renderIMESection(data.ime)}
+            `;
+
+            document.getElementById('content').innerHTML = html;
+            document.getElementById('timestamp').textContent = 
+                `${data.jalali} | ${data.tehran_time} Tehran`;
+        }
+
+        function renderCard(item) {
+            return `
+                <div class="card">
+                    <div class="card-header">
+                        <span class="card-icon">${item.icon}</span>
+                        <div class="card-title">
+                            <div class="card-name-en">${item.name_en}</div>
+                            <div class="card-name-fa">${item.name_fa}</div>
+                        </div>
+                    </div>
+                    <div class="card-price">${item.price_fmt}</div>
+                    <div class="card-unit">${item.unit}</div>
+                </div>
+            `;
+        }
+
+        function renderIMESection(ime) {
+            if (!ime.products || ime.products.length === 0) {
+                return `
+                    <div class="ime-section">
+                        <h2 class="section-title">📊 Iran Mercantile Exchange (IME)</h2>
+                        <div class="loading">
+                            <p>No IME data available</p>
+                        </div>
+                    </div>
+                `;
+            }
+
+            const meta = [];
+            if (ime.data_date) meta.push(`📅 Data: ${ime.data_date}`);
+            if (ime.last_update) meta.push(`⏰ Updated: ${ime.last_update}`);
+            if (ime.proxy_count) meta.push(`🌐 Proxies: ${ime.proxy_count}`);
+            if (ime.mode) {
+                const modeBadge = ime.mode === 'live_proxy' ? '⚡ Live Proxy' : '📌 Cached/Fallback';
+                meta.push(modeBadge);
+            }
+
+            return `
+                <div class="ime-section">
+                    <div class="ime-header">
+                        <h2 class="section-title" style="margin-bottom: 0;">📊 Iran Mercantile Exchange (IME)</h2>
+                        <div class="ime-meta">
+                            ${meta.join(' | ')}
+                        </div>
+                    </div>
+                    <div class="ime-grid">
+                        ${ime.products.map(product => `
+                            <div class="ime-card ${product.category}">
+                                <div class="ime-product-name">${product.name_fa}</div>
+                                <div class="ime-supplier">${product.supplier}</div>
+                                <div class="ime-price">${product.price_fmt}</div>
+                                <div class="ime-unit">Toman/ton</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // Initial load
+        fetchPrices();
+
+        // Auto-refresh
+        setInterval(fetchPrices, REFRESH_INTERVAL);
+    </script>
+</body>
+</html>
