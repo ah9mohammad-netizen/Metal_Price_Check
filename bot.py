@@ -307,7 +307,7 @@ async def post_init(application: Application):
 def main():
     """Start the bot"""
     logger.info("🚀 Starting Metal Price Bot...")
-
+    scrapers.start_ime_scheduler()
     # Create application with post_init callback to delete webhook
     app = Application.builder().token(config.BOT_TOKEN).post_init(post_init).build()
 
@@ -324,7 +324,7 @@ def main():
     logger.info("✅ Bot started successfully!")
     logger.info("📱 Send /start to your bot on Telegram")
     logger.info("Press Ctrl+C to stop")
-
+    
     # Start polling
     app.run_polling(
         allowed_updates=Update.ALL_TYPES,
