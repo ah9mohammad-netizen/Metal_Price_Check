@@ -18,7 +18,6 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 logger = logging.getLogger(__name__)
 
-        return date_str
     
     try:
         # Normalize separators (API may return 2026-08-17, HTML may use 2026/08/17)
@@ -27,7 +26,7 @@ logger = logging.getLogger(__name__)
             year = int(parts[0])
             month = int(parts[1])
     
-    return date_str
+        return date_str
 
 # SOCKS5 proxies for IME (auto-updated from hide.mn or configured via env)
 IME_PROXIES_FILE = 'ime_proxies.json'
