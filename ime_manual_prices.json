@@ -1,57 +1,57 @@
 {
   "GHZ-OAIOC-00": {
-    "price_toman": 11006000,
-    "price_rial": 110060000,
+    "price_toman": 14999500,
+    "price_rial": 149995000,
     "name_fa": "کنسانتره سنگ آهن",
     "name_en": "Iron Ore Concentrate",
     "supplier": "معدنی و صنعتی گهر زمین",
     "category": "iron",
     "unit": "تن",
-    "date": "1405/05/10",
+    "date": "1405/09/10",
     "source": "manual"
   },
   "GHZ-PELL-00": {
-    "price_toman": 13429600,
-    "price_rial": 134296000,
+    "price_toman": 23304100,
+    "price_rial": 233041000,
     "name_fa": "گندله سنگ آهن",
     "name_en": "Iron Ore Pellet",
     "supplier": "معدنی و صنعتی گهر زمین",
     "category": "iron",
     "unit": "تن",
-    "date": "1405/03/31",
+    "date": "1405/09/22",
     "source": "manual"
   },
   "KSC-BSG194X-00": {
-    "price_toman": 62395300,
-    "price_rial": 623953000,
+    "price_toman": 101729700,
+    "price_rial": 1017297000,
     "name_fa": "شمش بلوم",
     "name_en": "Steel Bloom/Billet",
     "supplier": "فولاد خوزستان",
     "category": "steel",
     "unit": "تن",
-    "date": "1405/03/31",
+    "date": "1405/09/23",
     "source": "manual"
   },
   "MSC-HS40009-00": {
-    "price_toman": 85000000,
-    "price_rial": 850000000,
+    "price_toman": 137145100,
+    "price_rial": 1371451000,
     "name_fa": "ورق گرم",
     "name_en": "Hot Rolled Sheet",
     "supplier": "فولاد مبارکه اصفهان",
     "category": "steel",
     "unit": "تن",
-    "date": "1405/03/26",
+    "date": "1405/09/16",
     "source": "manual"
   },
   "ESC-MRNNENA3B-00": {
-    "price_toman": 60590000,
-    "price_rial": 605900000,
+    "price_toman": 110326500,
+    "price_rial": 1103265000,
     "name_fa": "میلگرد ۱۸",
     "name_en": "Rebar 18",
     "supplier": "ذوب آهن اصفهان",
     "category": "steel",
     "unit": "تن",
-    "date": "1405/03/31",
+    "date": "1405/09/18",
     "source": "manual"
   }
 }
